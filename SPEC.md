@@ -7,7 +7,7 @@ _Headings in this document are intentionally unnumbered. A section can be added 
 ## Design goals
 
 - **Walkable without full understanding.** Every block carries its own length, so any reader can step over an unknown block. A per-block flag says whether skipping it is *semantically* safe.
-- **Globally identifiable block types.** A GUID identifies a block type, unique across all programs forever. GUIDs are interned to small per-file integers so repeating a type 50,000 times costs a couple of bytes each, not 16.
+- **Globally identifiable block types.** A GUID identifies a block type, unique across all programs forever. GUIDs are interned to small per-file integers so repeating a type 50,000 times costs 2 bytes each, not 16.
 - **mmap-friendly.** Fixed endianness, natural alignment, explicit offsets: point a `struct *` at the mapped bytes, no parsing or byte-swapping on common targets.
 - **Forward/backward compatible.** Unknown blocks, unknown flag bits, and reserved fields are all ignorable, so old readers tolerate new files.
 
@@ -35,7 +35,7 @@ Every header field is naturally aligned. A header maps directly to a C `struct` 
 
 ### GUID
 
-A `16`-byte value stored in canonical (RFC 4122 / big-endian text) order: byte `0` is the first hex pair of the textual UUID. The GUID is treated as an opaque blob. Its internal fields are never interpreted. (Some platforms' native GUID structs store the first fields little-endian -- those writers must byte-swap to canonical order on the way in and out.)
+A 16-byte value stored as 16 opaque bytes in canonical (RFC 4122 / big-endian text) order: byte 0 is the first hex pair of the textual UUID. The GUID is treated as an opaque blob. Its internal fields are never interpreted. (Some platforms' native GUID structs store the first three fields little-endian -- those writers must byte-swap to canonical order on the way in and out.)
 
 ### String
 
@@ -82,7 +82,7 @@ A fixed-size part, followed by the length-prefixed `writer_name` and zero paddin
 | 56 | var | `writer_name` | string | human-readable name of the writing program |
 | ... | pad | `padding` | u8[] | zero pad up to `first_block_offset` (multiple of 8) |
 
-The fixed part is `56` bytes. `first_block_offset` lets a reader jump straight to the blocks without parsing `writer_name`. It is a multiple of `8` and at least `align_up(56 + 5 + writer_name.byte_length, 8)`.
+The fixed part is 56 bytes. `first_block_offset` lets a reader jump straight to the blocks without parsing `writer_name`. It is a multiple of 8 and at least `align_up(56 + 5 + writer_name.byte_length, 8)`.
 
 This document describes `version_major = 1`.
 
@@ -94,7 +94,7 @@ This document describes `version_major = 1`.
 | 1.1 | [Compression](#compression): block flag bit 2 and the Compression Envelope |
 | 1.2 | [Appendable files](#appendable-files): header flag bit 0 and the End block |
 
-A small bump is a backward-compatible addition: a 1.0 reader walks a 1.1 file correctly. This is because every 1.1 addition is announced by a flag bit or a block type it already knows how to skip. A writer emits the lowest `version_minor` its content requires. A file using no 1.1 feature still declares 1.0 and is byte-identical to what a 1.0 writer produced.
+A minor bump is a backward-compatible addition: a 1.0 reader walks a 1.1 file correctly. This is because every 1.1 addition is announced by a flag bit or a block type it already knows how to skip. A writer emits the lowest `version_minor` its content requires. A file using no 1.1 feature still declares 1.0 and is byte-identical to what a 1.0 writer produced.
 
 `signature` (`0D 0A 1A 0A`) catches the common transport corruptions: CRLF/LF translation, 7-bit stripping, and Ctrl-Z (`1A`) halting output on legacy DOS `type`.
 
@@ -122,7 +122,7 @@ The `large_mode` flag (bit 4) selects the unit of `length`:
 
 Let `byte_len = large_mode ? length * 4096 : length`. The payload starts at `block_start + 8`. The next block is at `align_up(block_start + 8 + byte_len + (has_crc ? 4 : 0), 8)`.
 
-Large mode trades byte-exact sizing for reach. A block that is both large and not a multiple of `4096` bytes records its own trailing slack inside the payload (e.g. a leading `u8 padding_bytes`). The format does not track sub-page lengths in large mode. 4096 is the common OS page size, so large payloads stay page-aligned.
+Large mode trades byte-exact sizing for reach. A block that is both large and not a multiple of 4096 bytes records its own trailing slack inside the payload (e.g. a leading `u8 padding_bytes`). The format does not track sub-page lengths in large mode. 4096 is the common OS page size, so large payloads stay page-aligned.
 
 There is no version field in the header. A block type versions itself: mint a new GUID for an incompatible revision, or carry a version field inside the payload.
 
@@ -177,7 +177,7 @@ Entry:
 
 ## Well-known type ids and GUIDs
 
-Reserved GUIDs live in the namespace `62696e70-617a-6572-0000-*` (the first `8` bytes spell `binpazer` in a hex dump). User programs MUST NOT mint GUIDs in this namespace..
+Reserved GUIDs live in the namespace `62696e70-617a-6572-0000-*` (the first 8 bytes spell `binpazer` in a hex dump). User programs MUST NOT mint GUIDs in this namespace..
 
 | type_id | Meaning |
 |---|---|
@@ -211,7 +211,7 @@ The Group block (predefined `type_id = 65530`, GUID `...0005`) holds a sequence 
 - The parent's `length` spans all descendants, so a reader uninterested in a Group skips the entire subtree in one offset advance.
 - Children resolve `type_id`s against the same file-global Block Type Table. There is no nested table.
 - A Group payload is blocks only -- no type-defined prefix. Put any header data in a leaf child block at the front. Do this so even a tool that does not know the contents can enumerate the children.
-- After the last child, fewer than `8` bytes can remain. They are alignment padding and MUST be `0x00`. The last child's own padding can also be absent when the Group's payload ends at the child's last byte.
+- After the last child, fewer than 8 bytes can remain. They are alignment padding and MUST be `0x00`. The last child's own padding can also be absent when the Group's payload ends at the child's last byte.
 - Readers MUST enforce a maximum nesting depth against hostile or corrupt files. The reader chooses the limit.
 
 ### Block Index
@@ -267,7 +267,7 @@ The Padding block (predefined `type_id = 65531`, GUID `...0004`) marks free spac
 | 16 | 16 | `codec_guid` | guid | **only when `codec_id == 65535`** |
 | 16 (or 32) | var | `codec_data` | u8[] | the codec's own bytes |
 
-The fixed part is `16` bytes (`32` with the GUID escape), 8-byte aligned and naturally aligned field by field. It casts to a `struct` like every other header in this format.
+The fixed part is 16 bytes (32 with the GUID escape), 8-byte aligned and naturally aligned field by field. It casts to a `struct` like every other header in this format.
 
 | `codec_id` | Codec |
 |---|---|
@@ -356,14 +356,14 @@ The Padding blocks are not optional. A torn tail can contain a complete sealed b
 
 ### Footer
 
-An optional fixed 16-byte footer at the very end points to the [Block Index](#block-index), so a reader can find it without a forward walk. It is written when an index is present. A reader checks the last `16` bytes for the magic `rezapnib`. If it matches, `index_block_offset` is the absolute offset of the Block Index block's 8-byte header.
+An optional fixed 16-byte footer at the very end points to the [Block Index](#block-index), so a reader can find it without a forward walk. It is written when an index is present. A reader checks the last 16 bytes for the magic `rezapnib`. If it matches, `index_block_offset` is the absolute offset of the Block Index block's 8-byte header.
 
 | Offset (from end) | Size | Field | Type |
 |---|---|---|---|
 | -16 | 8 | `index_block_offset` | u64 |
 | -8 | 8 | `footer_magic` | char[8] = `rezapnib` |
 
-A streaming writer writes the footer too. A file can carry one while `file_length` is the streaming sentinel. A reader then finds the footer by its place at the end of the input. A seekable reader checks the last `16` bytes of the input. A reader that cannot seek checks at each block boundary. When exactly `16` bytes remain before the end of the input, it reads them as a footer and ends the walk.
+A streaming writer writes the footer too. A file can carry one while `file_length` is the streaming sentinel. A reader then finds the footer by its place at the end of the input. A seekable reader checks the last 16 bytes of the input. A reader that cannot seek checks at each block boundary. When exactly 16 bytes remain before the end of the input, it reads them as a footer and ends the walk.
 
 The footer is not a block. When a footer is present, the last block ends at the footer's offset. The footer ends at `file_length`.
 
@@ -375,7 +375,7 @@ idx = u64 at at+0
 footer if bytes at+8..at+16 == "rezapnib" and idx % 8 == 0 and idx < at
 ```
 
-In this case the reader accepts the footer only when `index_block_offset` is a multiple of 8 and is less than the footer's own offset. A last block of `16` bytes whose payload is `rezapnib` fails that test, because its length field puts a value of at least 2^35 in `index_block_offset`.
+In this case the reader accepts the footer only when `index_block_offset` is a multiple of 8 and is less than the footer's own offset. A last block of 16 bytes whose payload is `rezapnib` fails that test, because its length field puts a value of at least 2^35 in `index_block_offset`.
 
 ## Reader algorithm
 
@@ -415,7 +415,7 @@ A file with the `appendable` header flag can grow while it is read. A reader tha
 - Reserved fields and bits are 0 on write (ignored on read).
 - Blocks are 8-byte aligned. When `file_length` is not the streaming sentinel, it equals the input size. The last block ends at `file_length`, or at the [footer](#footer)'s offset when a footer is present.
 - `0x00` follows a `string`'s `byte_length` bytes.
-- A block with the `compressed` flag carries a whole [Compression Envelope](#compression). Its stored payload holds at least the `16`-byte fixed part (`32` with the GUID escape), `codec_id` is not `0`, and `codec_flags`/`reserved` are `0`. An unassigned `codec_id` is not a validation failure -- it is a file from a later revision -- but a validator MUST report it.
+- A block with the `compressed` flag carries a whole [Compression Envelope](#compression). Its stored payload holds at least the 16-byte fixed part (32 with the GUID escape), `codec_id` is not `0`, and `codec_flags`/`reserved` are `0`. An unassigned `codec_id` is not a validation failure -- it is a file from a later revision -- but a validator MUST report it.
 - In an [appendable file](#appendable-files), every block after the Block Type Table sets `has_crc`.
 - An appendable file holds no Block Index block and no footer.
 - The End block appears only in an appendable file. Its payload is empty, and no block follows it.
@@ -439,7 +439,7 @@ A file written by program "demo" with one user block of type `ExampleBlock` whos
 | 188 | 4 | padding | zero, to offset 192 |
 | 192 | -- | end | `= file_length` |
 
-First `12` bytes:
+First 12 bytes:
 
 ```
 62 69 6E 70 61 7A 65 72  0D 0A 1A 0A
