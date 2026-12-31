@@ -123,8 +123,7 @@ int main() {
         auto blk = r.at(t1[0]);
         CHECK(blk.has_value() && blk->type_id == 1 && blk->payload_len == 4, "index: at header");
 
-        // The same blocks from a writer with no seek: the header has no file length, so the reader needs the
-        // size of the input to find the footer.
+        // The same blocks from a writer with no seek: the header has no file length.
         std::vector<uint8_t> sbuf;
         size_t               sp = 0;
         auto swrite = [&](const void *b, size_t n) -> size_t {

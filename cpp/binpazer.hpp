@@ -411,7 +411,7 @@ public:
 
     bool     has_index() const { return r_.has_index != 0; }
     // Tells the reader where the input ends. A file from a stream has no length in its
-    // header, and a seekable reader needs the size to find the footer and the Block Index.
+    // header. A seekable reader needs the size to find the footer and the Block Index.
     Status   set_input_size(uint64_t size) {
         return static_cast<Status>(binpazer_reader_set_input_size(&r_, size));
     }
