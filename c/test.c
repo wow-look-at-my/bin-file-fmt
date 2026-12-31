@@ -167,6 +167,25 @@ static void test_streamed_index(void) {
     binpazer_writer_end(&w);
     static const char *const magic[] = { "rezapnib" };
     CHECK(walk_payloads(&M, NULL, magic, 1, &r) == 1 && !r.has_index, "stream-index: magic payload is a block");
+
+    /* With the size of the input, a seekable reader finds the footer before it walks, and find uses the index. */
+    S.pos = 0;
+    binpazer_reader_begin(&r, mem_read, mem_seek, &S, nm, sizeof nm, te, 8, &nte);
+    CHECK(!r.has_index, "input-size: no index before the size is known");
+    CHECK(binpazer_reader_set_input_size(&r, S.len) == BINPAZER_OK, "input-size: ok");
+    CHECK(r.has_index && r.index_offset == idx_off && r.blocks_end == S.len - 16, "input-size: the footer is found");
+    CHECK(binpazer_reader_find(&r, 1, found, 8, &nf) == BINPAZER_OK && nf == 3, "input-size: find by index -> 3");
+    binpazer_block ib; int walked = 0;
+    while (binpazer_reader_next(&r, te, nte, &ib) == BINPAZER_OK && binpazer_reader_skip_payload(&r, &ib) == BINPAZER_OK) walked++;
+    CHECK(walked == 5 && r.err == BINPAZER_OK, "input-size: the walk ends at the footer");
+
+    /* A reader with no seek callback, and a last block that holds the magic, stay as they are. */
+    S.pos = 0;
+    binpazer_reader_begin(&r, mem_read, NULL, &S, nm, sizeof nm, te, 8, &nte);
+    CHECK(binpazer_reader_set_input_size(&r, S.len) == BINPAZER_OK && !r.has_index, "input-size: no seek, no change");
+    M.pos = 0;
+    binpazer_reader_begin(&r, mem_read, mem_seek, &M, nm, sizeof nm, te, 8, &nte);
+    CHECK(binpazer_reader_set_input_size(&r, M.len) == BINPAZER_OK && !r.has_index, "input-size: magic payload is no footer");
 }
 
 /* A known file_length read without a seek: the walk finds the footer at file_length-16. */

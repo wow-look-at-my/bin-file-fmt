@@ -122,6 +122,35 @@ int main() {
         CHECK(t2.size() == 1 && t2[0] == offB, "index: find type2");
         auto blk = r.at(t1[0]);
         CHECK(blk.has_value() && blk->type_id == 1 && blk->payload_len == 4, "index: at header");
+
+        // The same blocks from a writer with no seek: the header has no file length.
+        std::vector<uint8_t> sbuf;
+        size_t               sp = 0;
+        auto swrite = [&](const void *b, size_t n) -> size_t {
+            const auto *p8 = static_cast<const uint8_t *>(b);
+            sbuf.insert(sbuf.end(), p8, p8 + n);
+            return n;
+        };
+        auto sread = [&](void *b, size_t n) -> size_t {
+            size_t av = sbuf.size() - sp, c = n < av ? n : av;
+            std::memcpy(b, sbuf.data() + sp, c); sp += c; return c;
+        };
+        auto sseek = [&](uint64_t o) -> bool {
+            if (o > sbuf.size()) return false;
+            sp = static_cast<size_t>(o); return true;
+        };
+        {
+            binpazer::Writer w(swrite, writer, "demo", defs);
+            w.block(1, 0, "aaaa", 4);
+            w.block(2, 0, "bb", 2);
+            w.block(1, 0, "cccccc", 6);
+            CHECK(w.write_index() == binpazer::Status::Ok, "input-size: write_index");
+            CHECK(w.end() == binpazer::Status::Ok, "input-size: end");
+        }
+        binpazer::Reader rs(sread, sseek);
+        CHECK(!rs.has_index(), "input-size: no index before the size is known");
+        CHECK(rs.set_input_size(sbuf.size()) == binpazer::Status::Ok && rs.has_index(), "input-size: footer found");
+        CHECK(rs.find(1).size() == 2 && rs.find(2).size() == 1, "input-size: find by index");
         auto p = r.read_payload(*blk);
         CHECK(p.size() == 4 && std::memcmp(p.data(), "aaaa", 4) == 0, "index: at payload");
     }
