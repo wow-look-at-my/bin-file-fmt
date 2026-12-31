@@ -103,9 +103,14 @@ func DecompressInto(c Compression, dst, stored []byte) (int, error) {
 	}
 	// One more read: a codec with bytes left over decodes to more than the envelope declares.
 	var probe [1]byte
-	if extra, _ := r.Read(probe[:]); extra > 0 {
+	extra, err := r.Read(probe[:])
+	if extra > 0 {
 		return 0, fmt.Errorf("binpazer: decoded payload exceeds the envelope's %d bytes: %w",
 			want, ErrBadEnvelope)
+	}
+	// A codec that checks its stream at the end reports the damage on this read, as in decompressReader.
+	if err != nil && err != io.EOF {
+		return 0, err
 	}
 	return n, nil
 }
