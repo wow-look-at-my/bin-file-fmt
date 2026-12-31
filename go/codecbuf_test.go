@@ -94,6 +94,31 @@ func TestDecompressIntoShortBuffer(t *testing.T) {
 	require.ErrorIs(t, err, ErrShortBuffer)
 }
 
+// A codec stream that does not end cleanly is an error, although every decoded byte is already in the destination.
+func TestDecompressIntoRejectsBadStreamEnd(t *testing.T) {
+	src := compressibleBytes(4096)
+	for _, id := range []uint16{CodecZstd, CodecLZ4} {
+		stored, err := Compress(id, src)
+		require.NoError(t, err)
+		env := Compression{CodecID: id, UncompressedLen: uint64(len(src)), StoredLen: uint64(len(stored))}
+		_, err = DecompressInto(env, make([]byte, len(src)), stored)
+		require.NoError(t, err)
+
+		// The last bytes of both frames are the checksum of the content.
+		bad := append([]byte(nil), stored...)
+		bad[len(bad)-1] ^= 0x55
+		_, err = DecompressInto(env, make([]byte, len(src)), bad)
+		require.Error(t, err, "codec %d", id)
+	}
+
+	// A deflate stream that lost its end holds every byte of the payload and no end-of-stream mark.
+	stored, err := Compress(CodecDeflate, src)
+	require.NoError(t, err)
+	env := Compression{CodecID: CodecDeflate, UncompressedLen: uint64(len(src)), StoredLen: uint64(len(stored)) - 1}
+	_, err = DecompressInto(env, make([]byte, len(src)), stored[:len(stored)-1])
+	require.Error(t, err)
+}
+
 // The envelope's length is authoritative in both directions: a codec that
 // yields fewer or more bytes than declared is corruption, never a truncated
 // success.
