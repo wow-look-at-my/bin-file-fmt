@@ -1188,6 +1188,24 @@ binpazer_status binpazer_reader_begin(
     return BINPAZER_OK;
 }
 
+binpazer_status binpazer_reader_set_input_size(binpazer_reader *r, uint64_t input_size) {
+    if (r->err != BINPAZER_OK) return (binpazer_status)r->err;
+    if (!r->seek || r->has_index || (r->header_flags & BINPAZER_HEADER_FLAG_APPENDABLE)) return BINPAZER_OK;
+    if (r->file_length != BINPAZER_FILE_LENGTH_UNKNOWN || input_size < 16) return BINPAZER_OK;
+    uint64_t saved = r->offset, at = input_size - 16;
+    uint8_t ft[16];
+    /* The magic alone can be the payload of a last block, so the offset must be a real one. */
+    if (r_seek(r, at) == 0 && r_in(r, ft, 16) == 16 && memcmp(ft + 8, "rezapnib", 8) == 0 &&
+        get_u64(ft) % 8 == 0 && get_u64(ft) < at) {
+        r->index_offset = get_u64(ft);
+        r->has_index = 1;
+        r->blocks_end = at;
+    }
+    if (r_seek(r, saved) != 0) return (binpazer_status)(r->err = BINPAZER_ERR_IO);
+    r->offset = saved;
+    return BINPAZER_OK;
+}
+
 /* Fills `blk` from an 8-byte block header whose payload starts at
  * `payload_offset`, resolving its GUID. Records the End block, after which an
  * appendable file has no block. */

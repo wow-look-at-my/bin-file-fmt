@@ -347,6 +347,14 @@ typedef struct {
 binpazer_status binpazer_writer_index(
     binpazer_writer *w, const binpazer_index_entry *entries, size_t n);
 
+/* Tells the reader where the input ends. Call it after binpazer_reader_begin,
+ * before the first block is read. A file from a stream has no file_length.
+ * The reader cannot find its footer without this: with the size. And a seek
+ * callback it checks the last several bytes of the input, as SPEC.md asks of
+ * a seekable reader. A file with a file_length, an appendable file and a
+ * reader with no seek callback are left as they are. */
+binpazer_status binpazer_reader_set_input_size(binpazer_reader *r, uint64_t input_size);
+
 /* Finds blocks by type id, using the Block Index when present (seeking straight
  * to it) and otherwise walking the file. Requires a seek callback. Fills `out`
  * with up to `cap` matches; `*count` receives the total match count (which may
